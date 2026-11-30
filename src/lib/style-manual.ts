@@ -8,7 +8,7 @@ export type RegisterKey =
   | "propuesta"
   | "boletin";
 
-export type WritingMode = "redactar" | "continuar" | "esquema" | "reescribir";
+export type WritingMode = "redactar" | "continuar" | "esquema" | "reescribir" | "corregir";
 
 export interface RegisterProfile {
   key: RegisterKey;
@@ -120,6 +120,8 @@ const MODE_INSTRUCTIONS: Record<WritingMode, string> = {
     "Entrega primero un esquema breve de estructura (concesión previa, deslinde «no X, sino Y», desarrollo y cierre conceptual) y después el primer borrador completo.",
   reescribir:
     "Transforma las notas o el borrador del autor en una versión bien escrita en español siguiendo el manual, sin inventar datos, cifras ni anécdotas.",
+  corregir:
+    "Corrige el texto aportado por el autor aplicando el manual v1.4 y señala todas las faltas encontradas. Estructura tu respuesta exactamente en dos secciones: primero «## Texto corregido» con el texto íntegro ya limpio, y después «## Faltas señaladas» con una tabla Markdown de cuatro columnas (Original | Corrección | Plano: Norma, Ortotipografía, Calco/falso cognado, Sintaxis o Voz | Regla del manual y motivo). No inventes faltas inexistentes ni datos nuevos.",
 };
 
 export function buildWritingSystemPrompt(coords: WritingCoordinates): string {
@@ -158,7 +160,7 @@ ${voiceBlock}
 REGLAS CRÍTICAS DE DISCIPLINA:
 - No inventes cifras, citas bibliográficas, leyes ni anécdotas en primera persona. Si falta un dato concreto que el autor debe confirmar, márcalo con un corchete breve como [confirmar dato] en lugar de inventarlo.
 - Evita por completo la prosa de plástico (aperturas intercambiables como «En el dinámico mundo actual», anuncios vacíos como «Es importante destacar que», adjetivos de catálogo como «innovador» o «disruptivo», metáforas gastadas como «un tapiz de» o «navegar la complejidad»).
-- Entrega directamente el texto pedido, sin saludos previos ni despedidas del asistente.
+- Entrega directamente el resultado pedido (o las dos secciones «## Texto corregido» y «## Faltas señaladas» si el modo es corregir), sin saludos previos ni despedidas del asistente.
 
 ---
 MANUAL DE ESTILO INTEGRAL (v1.4):

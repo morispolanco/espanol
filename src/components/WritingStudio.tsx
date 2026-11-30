@@ -77,9 +77,14 @@ export default function WritingStudio() {
     [selectedModelId]
   );
 
+  const correctedOnlyText = useMemo(() => {
+    const match = outputText.match(/##\s*Texto corregido\s*\n([\s\S]*?)(?=\n##\s*Faltas señaladas|$)/i);
+    return match ? match[1].trim() : null;
+  }, [outputText]);
+
   const styleReport = useMemo(
-    () => analyzeSpanishStyle(outputText, coordinates.register),
-    [outputText, coordinates.register]
+    () => analyzeSpanishStyle(correctedOnlyText ?? outputText, coordinates.register),
+    [correctedOnlyText, outputText, coordinates.register]
   );
 
   const filteredCognates = useMemo(() => {
@@ -163,11 +168,22 @@ export default function WritingStudio() {
     setIsGenerating(false);
   }
 
-  async function handleCopy() {
-    if (!outputText.trim()) return;
-    await navigator.clipboard.writeText(outputText);
+  async function handleCopy(onlyCorrected = false) {
+    const textToCopy = onlyCorrected && correctedOnlyText ? correctedOnlyText : outputText;
+    if (!textToCopy.trim()) return;
+    await navigator.clipboard.writeText(textToCopy);
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
+  }
+
+  function handleSendDraftToCorrect() {
+    const source = correctedOnlyText ?? outputText;
+    if (!source.trim()) return;
+    setCoordinates((c) => ({
+      ...c,
+      mode: "corregir",
+      topicPrompt: source,
+    }));
   }
 
   function handleDownloadMd() {
@@ -330,6 +346,7 @@ export default function WritingStudio() {
                     <option value="continuar">Continuar mi primer párrafo</option>
                     <option value="esquema">Esquema argumentativo + borrador</option>
                     <option value="reescribir">Convertir mis notas en prosa cuidada</option>
+                    <option value="corregir">Corregir texto señalando las faltas</option>
                   </select>
                 </div>
 
@@ -464,22 +481,30 @@ export default function WritingStudio() {
               <div className="bg-white rounded-xl border border-stone-200 p-5 shadow-sm space-y-4">
                 <div>
                   <label className="block font-serif text-base font-semibold text-ink mb-1.5">
-                    ¿Qué quieres escribir?
+                    {coordinates.mode === "corregir"
+                      ? "Texto para corregir y señalar faltas"
+                      : "¿Qué quieres escribir?"}
                   </label>
                   <textarea
-                    rows={3}
+                    rows={coordinates.mode === "corregir" ? 6 : 3}
                     value={coordinates.topicPrompt}
                     onChange={(e) =>
                       setCoordinates((c) => ({ ...c, topicPrompt: e.target.value }))
                     }
-                    placeholder="Describe tu tesis, propósito, hechos verificados y extensión aproximada..."
+                    placeholder={
+                      coordinates.mode === "corregir"
+                        ? "Pega aquí el texto que deseas corregir según el manual v1.4..."
+                        : "Describe tu tesis, propósito, hechos verificados y extensión aproximada..."
+                    }
                     className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm leading-relaxed focus:border-garnet focus:outline-none"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-medium text-stone-700 mb-1">
-                    Arranque propio, alcance («qué incluye y qué no incluye») o notas base (opcional)
+                    {coordinates.mode === "corregir"
+                      ? "Indicaciones adicionales para la corrección (opcional)"
+                      : "Arranque propio, alcance («qué incluye y qué no incluye») o notas base (opcional)"}
                   </label>
                   <textarea
                     rows={3}
@@ -521,7 +546,9 @@ export default function WritingStudio() {
                         className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-garnet text-white text-sm font-medium hover:bg-garnet-dark transition shadow-sm"
                       >
                         <Sparkles className="h-4 w-4" />
-                        Redactar con el manual
+                        {coordinates.mode === "corregir"
+                          ? "Corregir y señalar faltas"
+                          : "Redactar con el manual"}
                       </button>
                     )}
                   </div>
@@ -539,10 +566,29 @@ export default function WritingStudio() {
                       Puedes editar directamente el texto: el verificador local analiza tus cambios al instante.
                     </p>
                   </div>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {correctedOnlyText && (
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(true)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-garnet/30 bg-garnet-light/60 text-xs font-medium text-garnet hover:bg-garnet-light"
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                        Copiar solo corregido
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={handleCopy}
+                      onClick={handleSendDraftToCorrect}
+                      disabled={!outputText.trim() || isGenerating}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-stone-200 text-xs font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-40"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5 text-garnet" />
+                      Corregir y señalar faltas
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleCopy(false)}
                       disabled={!outputText.trim()}
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-stone-200 text-xs font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-40"
                     >

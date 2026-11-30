@@ -77,11 +77,20 @@ export async function POST(req: NextRequest) {
 
     const systemPrompt = buildWritingSystemPrompt(coordinates);
     const userParts: string[] = [];
-    if (coordinates.topicPrompt?.trim()) {
-      userParts.push(`Encargo / tesis / tema:\n${coordinates.topicPrompt.trim()}`);
-    }
-    if (coordinates.openingOrNotes?.trim()) {
-      userParts.push(`Arranque propio, alcance o notas del autor:\n${coordinates.openingOrNotes.trim()}`);
+    if (coordinates.mode === "corregir") {
+      if (coordinates.topicPrompt?.trim()) {
+        userParts.push(`Texto a corregir:\n${coordinates.topicPrompt.trim()}`);
+      }
+      if (coordinates.openingOrNotes?.trim()) {
+        userParts.push(`Notas o criterios adicionales del autor:\n${coordinates.openingOrNotes.trim()}`);
+      }
+    } else {
+      if (coordinates.topicPrompt?.trim()) {
+        userParts.push(`Encargo / tesis / tema:\n${coordinates.topicPrompt.trim()}`);
+      }
+      if (coordinates.openingOrNotes?.trim()) {
+        userParts.push(`Arranque propio, alcance o notas del autor:\n${coordinates.openingOrNotes.trim()}`);
+      }
     }
 
     const payload: Record<string, unknown> = {
