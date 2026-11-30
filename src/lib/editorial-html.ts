@@ -43,10 +43,8 @@ function badgeClassForPlane(text: string): string {
 
 function stripCodeFences(raw: string): string {
   return raw
-    .replace(/^\s*```(?:html|HTML)?\s*
-?/i, "")
-    .replace(/
-?```\s*$/i, "")
+    .replace(/^\s*```(?:html|HTML)?\s*\n?/i, "")
+    .replace(/\n?```\s*$/i, "")
     .trim();
 }
 
@@ -68,9 +66,10 @@ function sanitizeNativeHtml(html: string): string {
     (_m, c1, c2, c3, c4) => {
       const plainPlane = String(c3).replace(/<[^>]+>/g, "").trim();
       const cls = badgeClassForPlane(plainPlane);
-      const planeCell = plainPlane && !String(c3).includes("ed-badge")
-        ? `<span class="${cls}">${c3}</span>`
-        : c3;
+      const planeCell =
+        plainPlane && !String(c3).includes("ed-badge")
+          ? `<span class="${cls}">${c3}</span>`
+          : c3;
       return `<tr><td>${c1}</td><td>${c2}</td><td>${planeCell}</td><td>${c4}</td></tr>`;
     }
   );
@@ -79,10 +78,7 @@ function sanitizeNativeHtml(html: string): string {
 }
 
 function markdownToEditorialHtml(source: string): string {
-  const lines = source.replace(/
-/g, "
-").split("
-");
+  const lines = source.replace(/\r\n/g, "\n").split("\n");
   const out: string[] = [];
   let i = 0;
 
@@ -175,15 +171,14 @@ function markdownToEditorialHtml(source: string): string {
     out.push(`<p>${renderInlineMarkdown(paraLines.join(" "))}</p>`);
   }
 
-  return out.join("
-");
+  return out.join("\n");
 }
 
 export function renderEditorialHtml(source: string): string {
   const unfenced = stripCodeFences(source);
   if (!unfenced) return "";
 
-  const looksLikeHtml = /<(?:p|h[1-4]|section|article|table|blockquote|ul|ol|div)/i.test(unfenced);
+  const looksLikeHtml = /<(?:p|h[1-4]|section|article|table|blockquote|ul|ol|div)\b/i.test(unfenced);
   if (looksLikeHtml) {
     return sanitizeNativeHtml(unfenced);
   }
@@ -206,11 +201,8 @@ export function extractCorrectedHtml(html: string): string | null {
 export function htmlToPlainText(html: string): string {
   if (!html.trim()) return "";
   return html
-    .replace(/<\/(p|h[1-6]|li|blockquote|tr|section|div)>/gi, "
-
-")
-    .replace(/<br\s*\/?>/gi, "
-")
+    .replace(/<\/(p|h[1-6]|li|blockquote|tr|section|div)>/gi, "\n\n")
+    .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<[^>]+>/g, "")
     .replace(/&nbsp;/g, " ")
     .replace(/&amp;/g, "&")
@@ -218,10 +210,7 @@ export function htmlToPlainText(html: string): string {
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
-    .replace(/
-{3,}/g, "
-
-")
+    .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
 

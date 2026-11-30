@@ -121,7 +121,7 @@ const MODE_INSTRUCTIONS: Record<WritingMode, string> = {
   reescribir:
     "Transforma las notas o el borrador del autor en una versión bien escrita en español siguiendo el manual, sin inventar datos, cifras ni anécdotas.",
   corregir:
-    "Corrige el texto aportado por el autor aplicando el manual v1.4 y señala todas las faltas encontradas. Devuelve exclusivamente HTML semántico en dos bloques: primero <section data-section="corregido"><h2>Texto corregido</h2>...</section> con el texto íntegro ya limpio en etiquetas <p>, y después <section data-section="faltas"><h2>Faltas señaladas</h2><table><thead><tr><th>Original</th><th>Corrección</th><th>Plano</th><th>Regla del manual y motivo</th></tr></thead><tbody>...</tbody></table></section> clasificando cada falta en Norma, Ortotipografía, Calco/falso cognado, Sintaxis o Voz. No inventes faltas inexistentes ni datos nuevos.",
+    "Corrige el texto aportado por el autor aplicando el manual v1.4 y señala todas las faltas encontradas. Devuelve exclusivamente HTML semántico en dos bloques: primero <section data-section='corregido'><h2>Texto corregido</h2>...</section> con el texto íntegro ya limpio en etiquetas <p>, y después <section data-section='faltas'><h2>Faltas señaladas</h2><table><thead><tr><th>Original</th><th>Corrección</th><th>Plano</th><th>Regla del manual y motivo</th></tr></thead><tbody>...</tbody></table></section> clasificando cada falta en Norma, Ortotipografía, Calco/falso cognado, Sintaxis o Voz. No inventes faltas inexistentes ni datos nuevos.",
 };
 
 export function buildWritingSystemPrompt(coords: WritingCoordinates): string {
@@ -160,7 +160,7 @@ ${voiceBlock}
 REGLAS CRÍTICAS DE DISCIPLINA:
 - No inventes cifras, citas bibliográficas, leyes ni anécdotas en primera persona. Si falta un dato concreto que el autor debe confirmar, márcalo con un corchete breve como [confirmar dato] en lugar de inventarlo.
 - Evita por completo la prosa de plástico (aperturas intercambiables como «En el dinámico mundo actual», anuncios vacíos como «Es importante destacar que», adjetivos de catálogo como «innovador» o «disruptivo», metáforas gastadas como «un tapiz de» o «navegar la complejidad»).
-- FORMATO DE SALIDA OBLIGATORIO (HTML SEMÁNTICO, NUNCA MARKDOWN): Entrega siempre el texto en HTML semántico limpio usando etiquetas como <h1>, <h2>, <h3>, <p>, <strong>, <em>, <blockquote>, <ul>, <ol>, <li>, <section> y <table>. NO uses sintaxis Markdown (#, **, *, ---, |---|) ni envuelvas la salida en bloques de código (```html).
+- FORMATO DE SALIDA OBLIGATORIO (HTML SEMÁNTICO, NUNCA MARKDOWN): Entrega siempre el texto en HTML semántico limpio usando etiquetas como <h1>, <h2>, <h3>, <p>, <strong>, <em>, <blockquote>, <ul>, <ol>, <li>, <section> y <table>. NO uses sintaxis Markdown (#, **, *, ---, |---|) ni envuelvas la salida en bloques de código (bloques de código con tres acentos graves).
 - Entrega directamente el HTML del resultado pedido, sin saludos previos ni despedidas del asistente.
 
 ---
