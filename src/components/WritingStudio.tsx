@@ -26,6 +26,7 @@ import {
 } from "@/lib/style-manual";
 import { FALSE_COGNATES } from "@/lib/false-cognates";
 import { analyzeSpanishStyle } from "@/lib/style-checker";
+import { buildStandaloneHtmlDocument, renderEditorialHtml } from "@/lib/editorial-html";
 
 const BEFORE_SIGNING_CHECKS = [
   "Prueba del intercambio: cambié mentalmente el tema u organización en el primer párrafo y la frase sigue siendo específica.",
@@ -60,6 +61,7 @@ export default function WritingStudio() {
 
   // Paneles auxiliares
   const [activeTab, setActiveTab] = useState<"editor" | "manual" | "cognados">("editor");
+  const [outputView, setOutputView] = useState<"rendered" | "edit">("rendered");
   const [cognateQuery, setCognateQuery] = useState<string>("");
   const [cognateCategory, setCognateCategory] = useState<"todos" | "general" | "juridico">("todos");
   const [checkedItems, setCheckedItems] = useState<Record<number, boolean>>({});
@@ -87,6 +89,11 @@ export default function WritingStudio() {
     [correctedOnlyText, outputText, coordinates.register]
   );
 
+  const renderedOutputHtml = useMemo(
+    () => renderEditorialHtml(outputText),
+    [outputText]
+  );
+
   const filteredCognates = useMemo(() => {
     const q = cognateQuery.trim().toLowerCase();
     return FALSE_COGNATES.filter((item) => {
@@ -111,6 +118,7 @@ export default function WritingStudio() {
     setIsGenerating(true);
     setOutputText("");
     setActiveTab("editor");
+    setOutputView("rendered");
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -171,7 +179,21 @@ export default function WritingStudio() {
   async function handleCopy(onlyCorrected = false) {
     const textToCopy = onlyCorrected && correctedOnlyText ? correctedOnlyText : outputText;
     if (!textToCopy.trim()) return;
-    await navigator.clipboard.writeText(textToCopy);
+    const htmlToCopy = renderEditorialHtml(textToCopy);
+    try {
+      if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            "text/html": new Blob([htmlToCopy], { type: "text/html" }),
+            "text/plain": new Blob([textToCopy], { type: "text/plain" }),
+          }),
+        ]);
+      } else {
+        await navigator.clipboard.writeText(textToCopy);
+      }
+    } catch {
+      await navigator.clipboard.writeText(textToCopy);
+    }
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
   }
@@ -186,13 +208,17 @@ export default function WritingStudio() {
     }));
   }
 
-  function handleDownloadMd() {
+  function handleDownloadHtml() {
     if (!outputText.trim()) return;
-    const blob = new Blob([outputText], { type: "text/markdown;charset=utf-8" });
+    const fullHtml = buildStandaloneHtmlDocument(
+      `Texto ${coordinates.register} · Manual de estilo de Moris Polanco`,
+      renderedOutputHtml
+    );
+    const blob = new Blob([fullHtml], { type: "text/html;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `borrador-${coordinates.register}.md`;
+    a.download = `texto-${coordinates.register}.html`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -597,23 +623,77 @@ export default function WritingStudio() {
                     </button>
                     <button
                       type="button"
-                      onClick={handleDownloadMd}
+                      onClick={handleDownloadHtml}
                       disabled={!outputText.trim()}
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-stone-200 text-xs font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-40"
                     >
                       <Download className="h-3.5 w-3.5" />
-                      Descargar .md
+                      Descargar .html
                     </button>
                   </div>
                 </div>
 
-                <textarea
-                  rows={14}
-                  value={outputText}
-                  onChange={(e) => setOutputText(e.target.value)}
-                  placeholder="Aquí aparecerá el texto redactado según el manual v1.4. También puedes escribir o pegar tu propio borrador para comprobarlo en vivo."
-                  className="w-full rounded-lg border border-stone-200 bg-ivory/40 px-4 py-3 font-serif text-[15px] leading-7 text-ink focus:border-garnet focus:bg-white focus:outline-none"
-                />
+                {/* Conmutador Vista editorial (HTML) / Editar texto */}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="inline-flex rounded-lg border border-stone-200 bg-stone-50 p-0.5 text-xs font-medium">
+                    <button
+                      type="button"
+                      onClick={() => setOutputView("rendered")}
+                      className={`px-3 py-1 rounded-md transition ${
+                        outputView === "rendered"
+                          ? "bg-white text-garnet shadow-sm"
+                          : "text-stone-600 hover:text-ink"
+                      }`}
+                    >
+                      Vista editorial (HTML)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOutputView("edit")}
+                      className={`px-3 py-1 rounded-md transition ${
+                        outputView === "edit"
+                          ? "bg-white text-garnet shadow-sm"
+                          : "text-stone-600 hover:text-ink"
+                      }`}
+                    >
+                      Editar borrador
+                    </button>
+                  </div>
+                  {isGenerating && (
+                    <span className="text-xs text-garnet animate-pulse">
+                      Componiendo texto en vivo…
+                    </span>
+                  )}
+                </div>
+
+                {outputView === "rendered" ? (
+                  <div className="min-h-[340px] rounded-xl border border-stone-200 bg-[#FFFEFC] px-6 sm:px-8 py-6 shadow-inner">
+                    {outputText.trim() ? (
+                      <article
+                        className="editorial-prose"
+                        dangerouslySetInnerHTML={{ __html: renderedOutputHtml }}
+                      />
+                    ) : (
+                      <div className="h-[290px] flex flex-col items-center justify-center text-center text-stone-400 px-6">
+                        <PenTool className="h-7 w-7 mb-2.5 opacity-40" />
+                        <p className="font-serif text-base text-stone-500">
+                          Aquí aparecerá tu texto en formato editorial HTML elegante.
+                        </p>
+                        <p className="text-xs text-stone-400 mt-1">
+                          Si deseas escribir o pegar un borrador propio directamente aquí, cambia a «Editar borrador».
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <textarea
+                    rows={14}
+                    value={outputText}
+                    onChange={(e) => setOutputText(e.target.value)}
+                    placeholder="Escribe o retoca aquí tu borrador. Al volver a «Vista editorial (HTML)» verás el resultado maquetado."
+                    className="w-full rounded-lg border border-stone-200 bg-ivory/40 px-4 py-3 font-serif text-[15px] leading-7 text-ink focus:border-garnet focus:bg-white focus:outline-none"
+                  />
+                )}
 
                 {/* Métricas y alertas en vivo */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
