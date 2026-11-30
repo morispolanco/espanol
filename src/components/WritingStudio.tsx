@@ -26,7 +26,12 @@ import {
 } from "@/lib/style-manual";
 import { FALSE_COGNATES } from "@/lib/false-cognates";
 import { analyzeSpanishStyle } from "@/lib/style-checker";
-import { buildStandaloneHtmlDocument, renderEditorialHtml } from "@/lib/editorial-html";
+import {
+  buildStandaloneHtmlDocument,
+  extractCorrectedHtml,
+  htmlToPlainText,
+  renderEditorialHtml,
+} from "@/lib/editorial-html";
 
 const BEFORE_SIGNING_CHECKS = [
   "Prueba del intercambio: cambié mentalmente el tema u organización en el primer párrafo y la frase sigue siendo específica.",
@@ -79,19 +84,23 @@ export default function WritingStudio() {
     [selectedModelId]
   );
 
-  const correctedOnlyText = useMemo(() => {
-    const match = outputText.match(/##\s*Texto corregido\s*\n([\s\S]*?)(?=\n##\s*Faltas señaladas|$)/i);
-    return match ? match[1].trim() : null;
-  }, [outputText]);
-
-  const styleReport = useMemo(
-    () => analyzeSpanishStyle(correctedOnlyText ?? outputText, coordinates.register),
-    [correctedOnlyText, outputText, coordinates.register]
-  );
-
   const renderedOutputHtml = useMemo(
     () => renderEditorialHtml(outputText),
     [outputText]
+  );
+
+  const correctedOnlyHtml = useMemo(
+    () => extractCorrectedHtml(renderedOutputHtml),
+    [renderedOutputHtml]
+  );
+
+  const styleReport = useMemo(
+    () =>
+      analyzeSpanishStyle(
+        htmlToPlainText(correctedOnlyHtml ?? renderedOutputHtml),
+        coordinates.register
+      ),
+    [correctedOnlyHtml, renderedOutputHtml, coordinates.register]
   );
 
   const filteredCognates = useMemo(() => {
@@ -177,34 +186,35 @@ export default function WritingStudio() {
   }
 
   async function handleCopy(onlyCorrected = false) {
-    const textToCopy = onlyCorrected && correctedOnlyText ? correctedOnlyText : outputText;
-    if (!textToCopy.trim()) return;
-    const htmlToCopy = renderEditorialHtml(textToCopy);
+    const htmlToCopy =
+      onlyCorrected && correctedOnlyHtml ? correctedOnlyHtml : renderedOutputHtml;
+    const plainToCopy = htmlToPlainText(htmlToCopy);
+    if (!plainToCopy.trim()) return;
     try {
       if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
         await navigator.clipboard.write([
           new ClipboardItem({
             "text/html": new Blob([htmlToCopy], { type: "text/html" }),
-            "text/plain": new Blob([textToCopy], { type: "text/plain" }),
+            "text/plain": new Blob([plainToCopy], { type: "text/plain" }),
           }),
         ]);
       } else {
-        await navigator.clipboard.writeText(textToCopy);
+        await navigator.clipboard.writeText(plainToCopy);
       }
     } catch {
-      await navigator.clipboard.writeText(textToCopy);
+      await navigator.clipboard.writeText(plainToCopy);
     }
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
   }
 
   function handleSendDraftToCorrect() {
-    const source = correctedOnlyText ?? outputText;
-    if (!source.trim()) return;
+    const sourcePlain = htmlToPlainText(correctedOnlyHtml ?? renderedOutputHtml);
+    if (!sourcePlain.trim()) return;
     setCoordinates((c) => ({
       ...c,
       mode: "corregir",
-      topicPrompt: source,
+      topicPrompt: sourcePlain,
     }));
   }
 
@@ -593,7 +603,7 @@ export default function WritingStudio() {
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {correctedOnlyText && (
+                    {correctedOnlyHtml && (
                       <button
                         type="button"
                         onClick={() => handleCopy(true)}
@@ -656,31 +666,34 @@ export default function WritingStudio() {
                           : "text-stone-600 hover:text-ink"
                       }`}
                     >
-                      Editar borrador
+                      Código HTML
                     </button>
                   </div>
                   {isGenerating && (
                     <span className="text-xs text-garnet animate-pulse">
-                      Componiendo texto en vivo…
+                      Componiendo HTML editorial en vivo…
                     </span>
                   )}
                 </div>
 
                 {outputView === "rendered" ? (
                   <div className="min-h-[340px] rounded-xl border border-stone-200 bg-[#FFFEFC] px-6 sm:px-8 py-6 shadow-inner">
-                    {outputText.trim() ? (
+                    {renderedOutputHtml.trim() ? (
                       <article
-                        className="editorial-prose"
+                        className="editorial-prose focus:outline-none"
+                        contentEditable={!isGenerating}
+                        suppressContentEditableWarning
+                        onBlur={(e) => setOutputText(e.currentTarget.innerHTML)}
                         dangerouslySetInnerHTML={{ __html: renderedOutputHtml }}
                       />
                     ) : (
                       <div className="h-[290px] flex flex-col items-center justify-center text-center text-stone-400 px-6">
                         <PenTool className="h-7 w-7 mb-2.5 opacity-40" />
                         <p className="font-serif text-base text-stone-500">
-                          Aquí aparecerá tu texto en formato editorial HTML elegante.
+                          Aquí aparecerá tu borrador en HTML editorial elegante.
                         </p>
                         <p className="text-xs text-stone-400 mt-1">
-                          Si deseas escribir o pegar un borrador propio directamente aquí, cambia a «Editar borrador».
+                          Cuando termine de generarse, podrás editarlo directamente sobre esta misma vista.
                         </p>
                       </div>
                     )}
@@ -688,10 +701,10 @@ export default function WritingStudio() {
                 ) : (
                   <textarea
                     rows={14}
-                    value={outputText}
+                    value={renderedOutputHtml}
                     onChange={(e) => setOutputText(e.target.value)}
-                    placeholder="Escribe o retoca aquí tu borrador. Al volver a «Vista editorial (HTML)» verás el resultado maquetado."
-                    className="w-full rounded-lg border border-stone-200 bg-ivory/40 px-4 py-3 font-serif text-[15px] leading-7 text-ink focus:border-garnet focus:bg-white focus:outline-none"
+                    placeholder="<p>Aquí puedes inspeccionar o editar directamente el código HTML del borrador.</p>"
+                    className="w-full rounded-lg border border-stone-200 bg-ivory/40 px-4 py-3 font-mono text-xs leading-6 text-ink focus:border-garnet focus:bg-white focus:outline-none"
                   />
                 )}
 

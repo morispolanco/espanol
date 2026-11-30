@@ -7,7 +7,7 @@ function escapeHtml(text: string): string {
     .replace(/'/g, "&#39;");
 }
 
-function renderInline(raw: string): string {
+function renderInlineMarkdown(raw: string): string {
   let html = escapeHtml(raw);
   html = html.replace(/`([^`]+)`/g, "<code>$1</code>");
   html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
@@ -31,47 +31,76 @@ function splitTableRow(line: string): string[] {
     .map((c) => c.trim());
 }
 
-function badgeForPlane(cell: string): string {
-  const lower = cell.toLowerCase();
-  let cls = "ed-badge ed-badge-neutral";
-  if (lower.includes("norma")) cls = "ed-badge ed-badge-error";
-  else if (lower.includes("ortotip")) cls = "ed-badge ed-badge-amber";
-  else if (lower.includes("calco") || lower.includes("cognado")) cls = "ed-badge ed-badge-rose";
-  else if (lower.includes("voz")) cls = "ed-badge ed-badge-garnet";
-  else if (lower.includes("sintaxis") || lower.includes("plástico")) cls = "ed-badge ed-badge-slate";
-  return `<span class="${cls}">${renderInline(cell)}</span>`;
+function badgeClassForPlane(text: string): string {
+  const lower = text.toLowerCase();
+  if (lower.includes("norma")) return "ed-badge ed-badge-error";
+  if (lower.includes("ortotip")) return "ed-badge ed-badge-amber";
+  if (lower.includes("calco") || lower.includes("cognado")) return "ed-badge ed-badge-rose";
+  if (lower.includes("voz")) return "ed-badge ed-badge-garnet";
+  if (lower.includes("sintaxis") || lower.includes("plástico")) return "ed-badge ed-badge-slate";
+  return "ed-badge ed-badge-neutral";
 }
 
-export function renderEditorialHtml(source: string): string {
-  const clean = source.replace(/
-/g, "
-").trim();
-  if (!clean) return "";
+function stripCodeFences(raw: string): string {
+  return raw
+    .replace(/^\s*```(?:html|HTML)?\s*
+?/i, "")
+    .replace(/
+?```\s*$/i, "")
+    .trim();
+}
 
-  const lines = clean.split("
+function sanitizeNativeHtml(html: string): string {
+  let clean = html
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<style[\s\S]*?<\/style>/gi, "")
+    .replace(/<iframe[\s\S]*?<\/iframe>/gi, "")
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .replace(/javascript:/gi, "");
+
+  clean = clean.replace(
+    /(?<!<div class="ed-table-wrap">)<table([\s\S]*?)<\/table>/gi,
+    '<div class="ed-table-wrap"><table$1</table></div>'
+  );
+
+  clean = clean.replace(
+    /<tr>\s*<td>([\s\S]*?)<\/td>\s*<td>([\s\S]*?)<\/td>\s*<td>([\s\S]*?)<\/td>\s*<td>([\s\S]*?)<\/td>\s*<\/tr>/gi,
+    (_m, c1, c2, c3, c4) => {
+      const plainPlane = String(c3).replace(/<[^>]+>/g, "").trim();
+      const cls = badgeClassForPlane(plainPlane);
+      const planeCell = plainPlane && !String(c3).includes("ed-badge")
+        ? `<span class="${cls}">${c3}</span>`
+        : c3;
+      return `<tr><td>${c1}</td><td>${c2}</td><td>${planeCell}</td><td>${c4}</td></tr>`;
+    }
+  );
+
+  return clean;
+}
+
+function markdownToEditorialHtml(source: string): string {
+  const lines = source.replace(/
+/g, "
+").split("
 ");
   const out: string[] = [];
   let i = 0;
 
   while (i < lines.length) {
-    const line = lines[i];
-    const trimmed = line.trim();
-
+    const trimmed = lines[i].trim();
     if (!trimmed) {
       i++;
       continue;
     }
 
-    // Encabezados
     const headingMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
     if (headingMatch) {
       const level = Math.min(headingMatch[1].length, 4);
-      out.push(`<h${level}>${renderInline(headingMatch[2])}</h${level}>`);
+      out.push(`<h${level}>${renderInlineMarkdown(headingMatch[2])}</h${level}>`);
       i++;
       continue;
     }
 
-    // Tabla Markdown (p. ej., tabla de Faltas señaladas)
     if (trimmed.includes("|") && i + 1 < lines.length && isTableSeparator(lines[i + 1])) {
       const headers = splitTableRow(trimmed);
       i += 2;
@@ -80,9 +109,8 @@ export function renderEditorialHtml(source: string): string {
         rows.push(splitTableRow(lines[i]));
         i++;
       }
-
       const planeColIdx = headers.findIndex((h) => h.toLowerCase().includes("plano"));
-      const thead = `<thead><tr>${headers.map((h) => `<th>${renderInline(h)}</th>`).join("")}</tr></thead>`;
+      const thead = `<thead><tr>${headers.map((h) => `<th>${renderInlineMarkdown(h)}</th>`).join("")}</tr></thead>`;
       const tbody = `<tbody>${rows
         .map(
           (row) =>
@@ -90,9 +118,9 @@ export function renderEditorialHtml(source: string): string {
               .map((_, colIdx) => {
                 const cell = row[colIdx] ?? "";
                 if (colIdx === planeColIdx && cell) {
-                  return `<td>${badgeForPlane(cell)}</td>`;
+                  return `<td><span class="${badgeClassForPlane(cell)}">${renderInlineMarkdown(cell)}</span></td>`;
                 }
-                return `<td>${renderInline(cell)}</td>`;
+                return `<td>${renderInlineMarkdown(cell)}</td>`;
               })
               .join("")}</tr>`
         )
@@ -101,40 +129,36 @@ export function renderEditorialHtml(source: string): string {
       continue;
     }
 
-    // Citas en bloque
     if (trimmed.startsWith(">")) {
       const quoteLines: string[] = [];
       while (i < lines.length && lines[i].trim().startsWith(">")) {
         quoteLines.push(lines[i].trim().replace(/^>\s?/, ""));
         i++;
       }
-      out.push(`<blockquote>${quoteLines.map((q) => renderInline(q)).join("<br />")}</blockquote>`);
+      out.push(`<blockquote>${quoteLines.map((q) => renderInlineMarkdown(q)).join("<br />")}</blockquote>`);
       continue;
     }
 
-    // Listas con viñetas
     if (/^[-*]\s+/.test(trimmed)) {
       const items: string[] = [];
       while (i < lines.length && /^[-*]\s+/.test(lines[i].trim())) {
-        items.push(`<li>${renderInline(lines[i].trim().replace(/^[-*]\s+/, ""))}</li>`);
+        items.push(`<li>${renderInlineMarkdown(lines[i].trim().replace(/^[-*]\s+/, ""))}</li>`);
         i++;
       }
       out.push(`<ul>${items.join("")}</ul>`);
       continue;
     }
 
-    // Listas numeradas
     if (/^\d+\.\s+/.test(trimmed)) {
       const items: string[] = [];
       while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
-        items.push(`<li>${renderInline(lines[i].trim().replace(/^\d+\.\s+/, ""))}</li>`);
+        items.push(`<li>${renderInlineMarkdown(lines[i].trim().replace(/^\d+\.\s+/, ""))}</li>`);
         i++;
       }
       out.push(`<ol>${items.join("")}</ol>`);
       continue;
     }
 
-    // Párrafo normal (agrupa líneas consecutivas no vacías)
     const paraLines: string[] = [];
     while (
       i < lines.length &&
@@ -148,11 +172,57 @@ export function renderEditorialHtml(source: string): string {
       paraLines.push(lines[i].trim());
       i++;
     }
-    out.push(`<p>${renderInline(paraLines.join(" "))}</p>`);
+    out.push(`<p>${renderInlineMarkdown(paraLines.join(" "))}</p>`);
   }
 
   return out.join("
 ");
+}
+
+export function renderEditorialHtml(source: string): string {
+  const unfenced = stripCodeFences(source);
+  if (!unfenced) return "";
+
+  const looksLikeHtml = /<(?:p|h[1-4]|section|article|table|blockquote|ul|ol|div)/i.test(unfenced);
+  if (looksLikeHtml) {
+    return sanitizeNativeHtml(unfenced);
+  }
+  return markdownToEditorialHtml(unfenced);
+}
+
+export function extractCorrectedHtml(html: string): string | null {
+  if (!html.trim()) return null;
+  const bySection = html.match(/<section[^>]*data-section=["']corregido["'][^>]*>([\s\S]*?)<\/section>/i);
+  if (bySection) {
+    return bySection[1].replace(/<h2[^>]*>\s*Texto corregido\s*<\/h2>/i, "").trim();
+  }
+  const byHeading = html.match(/<h2[^>]*>\s*Texto corregido\s*<\/h2>([\s\S]*?)(?=<h2[^>]*>\s*Faltas señaladas|<section[^>]*data-section=["']faltas["']|$)/i);
+  if (byHeading) {
+    return byHeading[1].trim();
+  }
+  return null;
+}
+
+export function htmlToPlainText(html: string): string {
+  if (!html.trim()) return "";
+  return html
+    .replace(/<\/(p|h[1-6]|li|blockquote|tr|section|div)>/gi, "
+
+")
+    .replace(/<br\s*\/?>/gi, "
+")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/
+{3,}/g, "
+
+")
+    .trim();
 }
 
 export function buildStandaloneHtmlDocument(title: string, bodyHtml: string): string {
